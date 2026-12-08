@@ -1,121 +1,170 @@
 # Vehicle Application Coverage Tool
 
-A desktop application that identifies where parts cataloged for one vehicle may also apply to a related vehicle but are missing from its catalog coverage. It validates vehicle identities against VCdb and produces reports supporting review and preparation of import files. The initial phase resulted in **62k additional application lines imported after cleanup and validation**.
+A Windows desktop application that helps catalog teams identify where parts already listed for one vehicle may be missing from a related vehicle’s catalog coverage. It validates vehicle identities, compares existing applications, and produces reports supporting review and preparation of import files.
 
-The application is named SisterTwin in the source code and recorded interface. I built it from scratch after listening to the team's needs, using SQL Server, Python, and C#/.NET. The reports support subsequent manual review, import-file preparation, validation, and catalog loading.
+Built with **C#/.NET, Python, and SQL Server**. The application is named **SisterTwin** in the source code and recorded interface.
 
-The 62k result counts successfully imported application records from the initial phase, not unique parts or vehicles. It is separate from candidate counts produced by later versions of the analysis.
+## The business problem
 
-## See the app in use
+An automotive parts catalog records more than products. It describes which vehicles each part applies to, including conditions such as model year, engine, installation position, and region. Each record is an **application**, and one part can have many applications.
 
-![Actual SisterTwin desktop app: review vehicle pairs, generate a real report, follow live progress, and inspect the resulting Excel workbooks](assets/sistertwin-live.gif)
+Related vehicles provide a starting point for finding missing coverage. A part may already be cataloged for one vehicle while a related vehicle has no corresponding application. However, a vehicle relationship alone does not establish that the part fits.
 
-*Recorded from the deployed app on November 17, 2026. This is a real report run using the existing vehicle list and actual results; no processing is simulated. Waiting time is shortened. The app and its setup were not modified for the recording.*
+For catalog and product teams, investigating these gaps requires bringing together several sources: a relationship list, existing part applications, vehicle identities, and detailed vehicle attributes. The challenge is to identify useful candidates while preserving the conditions and exceptions that need human review.
 
-[Watch the recording as a video](assets/sistertwin-live.mp4) · [View a still image](assets/sistertwin-live.png)
+## What I built
 
-## The catalog problem, in plain language
+SisterTwin brings those comparisons into a desktop reporting workflow. Users can preview a vehicle-pair list, submit an analysis, follow its progress, and open the resulting reports without operating the SQL scripts themselves.
 
-An automotive parts catalog does more than list products. It describes **which vehicles each part applies to, and under which conditions**. A relay might apply to a particular make, model, and year, with additional restrictions for its engine, installation position, region, transmission, or other characteristics.
+The application checks vehicle identities against **VCdb, the Vehicle Configuration Database**, then compares catalog coverage in both directions. It evaluates potential reference applications and labels the results as **Include**, **Exclude**, or **Needs review**, with reasons.
 
-An **application line** is one such part-to-vehicle record with its conditions. In SisterTwin's actual data model, the core fields include make, model, year, part number, and description, together with fields such as Engine, Position, Region, Submodel, Quantity, FootNote, and Note. The same part can have several application lines because different vehicle configurations or conditions need separate records.
+For example, the recorded report shows Honda Civic applications evaluated as candidates for missing Acura EL coverage for 1997. The report retains the source part, reference and target vehicles, year, and selection decision. A selected candidate still requires review before becoming an approved catalog application.
 
-A catalog can contain a part's application on one vehicle while lacking the equivalent product description on a related vehicle. That is a potential coverage gap worth investigating. It is not yet proof that the part fits, and it does not necessarily require developing a new product.
+### See the application in use
 
-### Why sister/twin vehicles are useful
+![SisterTwin submitting a real report request, displaying progress, and opening the resulting validation and coverage reports](https://raw.githubusercontent.com/Kuvelet/SisterTwin-Vehicles/main/assets/sistertwin-live.gif)
 
-In this workflow, sister/twin vehicles are candidate related vehicles identified by the team's relationship list. They may share a platform, components, or engineering, which gives the catalog team a useful starting point for comparing coverage.
+*Recorded from the deployed application on November 17, 2026. The walkthrough uses a real report run and actual results. Waiting time is shortened, and worksheet views are cropped for readability. No processing is simulated.*
 
-A relationship is not a blanket interchangeability rule. Model years, engines, trims, regions, positions, and application notes can differ. SisterTwin therefore checks vehicle identities and target eligibility at the application level, compares competing references, and makes unresolved cases visible for human review.
+[Watch the video](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/assets/sistertwin-live.mp4) · [View a still image](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/assets/sistertwin-live.png)
 
-## What the tool takes in and produces
+## How it works
 
-| Input | What it contributes |
+1. **Read the vehicle relationships.** A CSV supplies two make/model combinations and a year or inclusive year range. The application validates the input and expands each range into individual years.
+2. **Validate both vehicles.** The workflow checks each make/model/year against VCdb. Invalid entries remain visible in the validation report.
+3. **Identify coverage gaps.** For valid pairs, SQL compares product descriptions in both directions to find descriptions present on one vehicle but absent from the other.
+4. **Evaluate candidate applications.** Existing application details are matched against the target vehicle’s engine and region information in the **PIM, or product information management, vehicle dictionary**.
+5. **Select a reference or flag uncertainty.** The analysis compares eligible part sets across reference vehicles. It selects a reference only when that reference contains the complete eligible set; unresolved cases remain marked for review.
+6. **Publish the reports.** The application verifies and publishes both workbooks together, then displays completion and provides access to the report folder.
+
+| Output | How it is used |
 | --- | --- |
-| Vehicle-pair CSV | Two make/model combinations and an inclusive year range: `Years, Make_A, Model_A, Make_B, Model_B` |
-| Existing catalog applications | The parts, descriptions, and detailed conditions already associated with reference vehicles |
-| VCdb vehicle identities | A check that each make/model/year exists in the vehicle configuration database |
-| PIM vehicle dictionary | Target-vehicle make/model/year, engine text, and region combinations used for eligibility matching |
+| Vehicle-validation report | Identifies valid and invalid vehicle combinations for each year |
+| Coverage-gap report | Preserves part and application details, target vehicles, selection decisions, and review reasons |
+| Import files prepared afterward | Convert reviewed candidates into the receiving catalog system’s required format |
 
-PIM means product information management: the system used to maintain catalog product and application information. VCdb is the vehicle configuration database. Neither is included as a public dataset here.
+**The application generates the reports. Final import-file preparation, catalog-system validation, overlap review, and import are subsequent manual steps.**
 
-The workflow has two kinds of deliverable:
-
-- **Excel analysis reports generated by the application.** A vehicle-validation workbook shows valid and invalid pair-years. A gap-analysis workbook preserves reference application detail, target-vehicle information, grouping and expansion explanations, and Include, Exclude, or Needs review decisions.
-- **Application import files prepared from reviewed results.** These contain target application records in the format required by the receiving catalog system. In the implementation captured here, this preparation, PIM validation, overlap review, and import are subsequent manual steps. There is no automatic import-file generator or PIM importer in the application source.
-
-This distinction matters: a row marked **Include** is an algorithm-selected candidate. It becomes a catalog addition only after the separate review, preparation, validation, and import process.
-
-## How the analysis works
-
-1. **Validate the vehicle list and expand its years.** A pair covering 2020–2022 becomes three pair-year records. The expected expansion is checked against the SQL result.
-2. **Validate both vehicle identities.** The workflow checks each side's make/model/year in VCdb. Both must exist for that pair-year to enter gap analysis. Invalid results remain in the validation workbook.
-3. **Find missing descriptions in both directions.** If vehicle A has a product description that vehicle B lacks, A becomes a reference for B. The reverse comparison is performed as well. This detects missing descriptions, rather than every missing individual part within descriptions the target already has.
-4. **Collect the detailed reference applications.** The analysis retains the part numbers and their engines, positions, notes, regions, and other qualifiers.
-5. **Check target eligibility.** It matches the target make/model/year and the reference engine text against the PIM dictionary. Rows with no returned target region are excluded from selection, but remain visible in the report. This is a dictionary match, not a physical-fit certification.
-6. **Compare the eligible part lists.** For each target make/model/year/description, one reference must contain every distinct eligible part found across the competing references. Otherwise, the group goes to review. Eligible rows with a missing part number also require review.
-7. **Resolve ties and preserve the selected reference's details.** When several references contain the complete part set, deterministic engine, application-row-count, and alphabetical rules select one. Every eligible application row from that reference is kept; the algorithm does not reduce it to one row per part.
-8. **Publish both reports together.** The user receives a matched report set and can inspect the decisions before preparing any import files.
+## Technologies and system design
 
 ```mermaid
-flowchart TD
-    A[Related-vehicle list and year ranges] --> B[Expand years and validate vehicle identities]
-    B --> C[Find description gaps in both directions]
-    C --> D[Collect reference applications and match target eligibility]
-    D --> E[Compare eligible part sets and select one complete reference]
-    B --> F[Excel vehicle-validation report]
-    E --> G[Excel gap report: Include, Exclude, Needs review]
-    G --> H[Manual review and application import-file preparation]
-    H --> I[PIM validation and overlap checks]
-    I --> J[Approved catalog import]
+flowchart LR
+    A["C# desktop client"] -->|"Vehicle list and request"| B["Shared file queue"]
+    B --> C["Python worker and workflow"]
+    C <--> D["SQL Server: catalog, VCdb and PIM data"]
+    C --> E["Validation and coverage reports"]
+    C -->|"Status and logs"| A
+    E --> F["Human review and import-file preparation"]
+    F --> G["Catalog validation and import"]
 ```
 
-### Why the reference-selection rule matters
+| Technology or component | Role |
+| --- | --- |
+| C# / .NET 8 Windows Forms | Vehicle-list preview, CSV validation, request submission, worker status, and live logs |
+| Python | Serial job processing, workflow coordination, input snapshots, validation checks, and failure reporting |
+| SQL Server | Year expansion, catalog comparisons, target eligibility matching, and reference selection |
+| `pyodbc` | Database connections and execution using Windows authentication |
+| `openpyxl` | Report generation, preservation of text values, and workbook checks |
+| Shared Windows folders | Request queue, run records, status, logs, and published reports |
 
-Suppose reference A has parts `{P1, P2}`, and reference B has `{P1, P2, P3}`. B contains the full eligible set and is selected. If A has `{P1, P2}` while B has `{P1, P3}`, neither contains the full set: the eligible group needs review. The tool does not silently combine competing references or choose by majority.
+The desktop client submits work to a designated Windows worker instead of running the database workflow inside the interface. This keeps processing separate from the user’s window: closing the client does not cancel an active job.
 
-Only after completeness is established does it prefer all-blank engine qualifiers, then all-specified engines, then mixed engines. Remaining ties use more eligible application rows, followed by alphabetical make/model. These are explicit business rules, not a claim that one engine category is inherently more accurate.
+### Design choices and reliability
 
-See the [small worked example](docs/worked-example.md) for how one existing application becomes a candidate and how an ambiguous group is handled. It is an explanatory illustration, not a sample database or separate runnable application.
+**Keep ambiguous results visible.** The current SQL algorithm checks part-set completeness before applying tie-breaking rules. It does not silently combine incomplete reference vehicles into a proposed application set. Selected references retain their detailed application rows.
 
-## The desktop workflow
+**Prevent overlapping workflow runs.** The worker processes requests serially, while a SQL application lock protects the coordinated workflow from competing executions.
 
-The [recording above](#see-the-app-in-use) shows the deployed application submitting a real job and opening its resulting Excel reports.
+**Check data at each boundary.** The implementation records an input snapshot and checksum, verifies expansion and transfer results, checks expected report columns, and reconciles decision counts during export.
 
-The user previews the current vehicle list or selects a new CSV, submits report generation, follows the status and live log, and opens the completed reports. A background worker runs the database workflow on a configured Windows host. Users do not need to operate the SQL scripts or install Python on their own computers.
+**Publish a complete report pair.** Both workbooks are prepared in a staging folder and checked before the folder is renamed into the published report location.
 
-The shared file queue separates the desktop interaction from the long-running work. The worker handles requests serially, records the exact input used, and publishes completion only after verifying the expected report files. Closing the client does not cancel the workflow.
+Transactions apply to individual stages. A later failure can leave earlier database stages committed, so the application records the failure and does not automatically rerun the job. Further implementation details are in the [technical design](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/docs/technical-design.md).
 
-## Technical implementation
+## My contribution
 
-| Component | Responsibility | Source |
-| --- | --- | --- |
-| C# / .NET 8 Windows Forms | CSV parsing and preview, request submission, worker status, live logs | [Desktop source](src/AppSource/) |
-| Python background worker | Queue claiming, request validation, heartbeat, subprocess execution and completion checks | [Worker source](src/Worker/) |
-| Python coordinator + pyodbc | SQL stages, input snapshots, transfers, locks, validation and error handling | [Workflow source](src/Workflow/) |
-| SQL Server | Inclusive year expansion, bidirectional gaps, dictionary joins, part-set completeness and reference selection | [Installed procedure exports](sql/) |
-| Python + openpyxl | Streamed Excel output, text preservation, limits and integrity checks, paired report publication | [Gap exporter](src/Workflow/export_sistertwin_v7.py) |
+I built SisterTwin from scratch after listening to the catalog team’s needs. My implementation work connected the business rules to a usable workflow:
 
-The design uses a SQL application lock and per-stage transactions. It does not claim one distributed transaction across databases and files: a failure in a later stage can leave earlier database stages committed. That is why logs, explicit failure states, and controlled retries matter.
+- SQL transformations and selection logic for identifying gaps and evaluating reference applications.
+- Python coordination for validation, database transfers, report generation, and failure handling.
+- A C# desktop interface for input review, job submission, progress, and report access.
 
-The current selection algorithm checks part-list completeness before engine preference. Earlier versions ranked engines first; a saved SQL export was found to be older than the installed procedure. This repository's SQL source was captured from the installed definitions. Earlier SSIS experiments are not the current application's orchestration layer.
+The company catalog, PIM system, and VCdb were existing external data sources. The application uses their records and structures; it does not replace those systems or establish physical part compatibility independently.
 
-## Reading and rebuilding the implementation
+## Results and practical value
 
-This repository contains the **sanitized real application source**, not a rewritten demonstration. In the source package, operational paths, database/server identifiers, a company-specific schema name, branding, and private configuration have been removed or replaced. Downloadable production datasets, raw logs, workbooks, binaries, and private history are excluded. The separately authorized recording shows the actual deployed interface and visible report data. The exact private implementation archive is maintained separately.
+The reports give reviewers a consistent place to inspect potential additions, their reference applications, and the reasons for selection or exclusion. They support preparation of import files while keeping unresolved cases visible.
 
-There is no fabricated catalog or VCdb database bundled to make this appear self-contained. Full operation requires compatible external databases and environment configuration. The documentation explains those contracts and the reconstruction steps:
+The initial phase resulted in **62k additional application lines imported after cleanup and validation**. This is my reported project outcome. It counts imported application records, not unique parts or vehicles, and is separate from the current algorithm’s candidate totals.
 
-- [Technical design and decisions](docs/technical-design.md)
-- [Source map and data contracts](docs/source-map.md)
-- [Build, configuration, and recovery guide](docs/reconstruction.md)
-- [Sanitization changes and omissions](docs/sanitization.md)
-- [Verification and known limitations](docs/verification.md)
+The November 2026 recording demonstrates the implemented reporting workflow:
 
-The [offline checks](tests/) exercise the actual Python modules with database calls blocked. They are implementation tests, not a second sample application, and they do not certify real-world fitment or production SQL integration.
+| Recorded result | Count |
+| --- | ---: |
+| Input vehicle pairs | 96 |
+| Expanded pair-years | 899 |
+| Gap-analysis report rows | 45,940 |
 
-## My contribution and the next improvement
+These report rows include selected, excluded, and review-required results. They are not a count of new catalog imports. No time-saving or productivity improvement has been measured in the repository’s verification evidence.
 
-I built SisterTwin from scratch in response to the team's needs, translating automotive catalog knowledge into data transformations, selection rules, exception handling, and a usable reporting workflow. The initial phase supported 62k successfully imported application lines after cleanup and validation. The exact historical code version and import ledger have not been independently reconciled here, so that result is not attributed to the current v7 candidate count.
+## Current status and limitations
 
-The most valuable next improvement is an approval-to-import audit trail: stable candidate identifiers, reviewer decisions, validation outcomes, and imported record identifiers. That would connect the analysis directly to verified catalog additions while preserving the human review boundary.
+The recorded version is a working Windows desktop application with a background worker, SQL analysis, and report generation. The public repository preserves its sanitized implementation.
+
+Important boundaries:
+
+- VCdb validation confirms make/model/year identities, not physical part fitment.
+- Gap detection operates at the product-description level. It does not find every missing individual part within a description the target vehicle already has.
+- Results depend on the accuracy of the relationship list, catalog records, and vehicle dictionary.
+- Final import-file generation and catalog import are not automated.
+- The worker depends on a configured Windows host being signed in, awake, and connected. It is not a Windows service.
+
+The recorded verification includes a successful Windows client build and **30 passing offline tests** covering input validation, mocked transaction and rollback behavior, workflow locks, report output, and publication failures. Database calls are blocked or mocked in those tests; they do not execute the SQL procedure bodies.
+
+The real report run demonstrates end-to-end operation in the existing environment. It does not establish clean-machine recovery, physical-fit accuracy, or correctness across every possible dataset. See [verification and limitations](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/docs/verification.md).
+
+A possible future improvement is an approval-to-import audit trail connecting each candidate to a reviewer decision, validation outcome, and imported record. That capability is not implemented.
+
+## Technical review and setup
+
+### Where to start
+
+| Review area | Source |
+| --- | --- |
+| Desktop submission and status handling | [`Program.cs`](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/src/AppSource/Program.cs) |
+| Queue processing and worker lifecycle | [`sistertwin_worker.py`](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/src/Worker/sistertwin_worker.py) |
+| Seven-stage workflow and report publication | [`run_sistertwin_workflow.py`](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/src/Workflow/run_sistertwin_workflow.py) |
+| Coverage and reference-selection rules | [v7 SQL procedure](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/sql/dbo.usp_CreateSisterTwin_DescriptionGapReport_v7.sql) |
+| External schemas and component references | [Source map and data contracts](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/docs/source-map.md) |
+
+### Public repository versus deployed application
+
+Operational paths, server and database identifiers, a company-specific schema name, branding assets, and private configuration have been removed or replaced in the source package. Production datasets, downloadable report workbooks, binaries, and private history are excluded.
+
+The separately authorized recording shows the deployed interface and visible report data. The repository contains no substitute catalog or sample database, so full execution requires compatible external sources and permissions. See the [sanitization record](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/docs/sanitization.md).
+
+### Build and offline tests
+
+From the repository root, with Windows and a .NET SDK capable of targeting .NET 8 Windows Forms:
+
+```powershell
+.\src\Build_App.ps1
+```
+
+For the Python checks:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r src/Workflow/requirements.txt
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+The tests use temporary configuration and do not require company databases. The captured environment used Python 3.14; the requirements file contains dependency ranges rather than a fully locked environment.
+
+### Configure full execution
+
+Full operation additionally requires the .NET 8 Windows Desktop Runtime, Microsoft ODBC Driver 18 for SQL Server, compatible catalog/PIM/VCdb sources, Windows-account database access, and a shared folder.
+
+Copy `src/Config/settings.example.json` to `settings.json`, configure the worker and share, and review the placeholder endpoints in the C#, Python, and SQL files. Changing the JSON file alone does not update the client’s compiled paths or all database references.
+
+Follow the [build, configuration, and recovery guide](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/docs/reconstruction.md) in a separate test environment before deployment. The workflow rebuilds analysis tables, and `Check_Setup.cmd` contacts the configured databases; it is not an offline test.
