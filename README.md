@@ -1,6 +1,6 @@
-# Vehicle Application Coverage Tool
+# Parts Catalog Gap Detection System
 
-**A Windows desktop application that identifies potential gaps in vehicle application coverage by comparing related vehicles, validating their identities against VCdb, and producing reports for catalog review and import-file preparation.**
+**A desktop application that compares related vehicles to identify missing catalog coverage, evaluates candidate part applications, and generates reports supporting catalog updates.**
 
 A part can already be listed for one vehicle while a related vehicle has no corresponding catalog coverage. Investigating that gap requires more than copying an application: vehicle identities, engines, regions, and existing application conditions must be considered together.
 
