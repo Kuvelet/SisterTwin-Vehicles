@@ -146,7 +146,7 @@ The recorded real report run demonstrates the complete workflow in the existing 
 
 [Verification evidence](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/docs/verification.md)
 
-## Technical review and setup
+## Technical review
 
 ### Where to start in the source
 
@@ -167,30 +167,8 @@ The separately authorized recording shows the deployed interface and actual repo
 
 [Sanitization record](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/docs/sanitization.md)
 
-### Build and run the offline tests
+### Supporting technical documentation
 
-To build the desktop client on Windows, use a .NET SDK capable of targeting .NET 8 Windows Forms:
-
-```powershell
-.\src\Build_App.ps1
-```
-
-For the Python checks, run from the repository root:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r src/Workflow/requirements.txt
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-```
-
-The offline tests use temporary configuration and do not require company databases. The captured environment used Python 3.14; dependencies are specified as version ranges.
-
-### Configure full execution
-
-Full operation requires the .NET 8 Windows Desktop Runtime, Python dependencies, Microsoft ODBC Driver 18 for SQL Server, compatible catalog/PIM/VCdb sources, Windows-account database access, and a shared folder.
-
-The configuration guide covers the settings file, compiled client paths, database references, worker launchers, permissions, and SQL installation. Updating the settings JSON alone does not configure every component.
-
-Follow the [build, configuration, and recovery guide](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/docs/reconstruction.md) in a separate test environment. The workflow rebuilds analysis tables, and the setup checker contacts configured databases.
+This repository is intended for reviewing the implementation of a company-specific workflow. The [build, configuration, and recovery guide](https://github.com/Kuvelet/SisterTwin-Vehicles/blob/main/docs/reconstruction.md) retains the detailed build and offline-test instructions, external data requirements, and configuration considerations for an authorized environment.
 
 Built by [Can Kuvelet](https://kuvelet.github.io/portfolio/).
